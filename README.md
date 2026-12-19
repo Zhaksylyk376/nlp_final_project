@@ -58,4 +58,4 @@ The archive contains the blend without rubert-tiny2 (79.44). The final blend add
 
 Model and blend selection uses validation data only. The test set is used for the final scores.
 
-The remaining files (`src/`, notebooks 01-04, scripts in the root) belong to an earlier course assignment on store review ratings and are not part of this project. The old `results/rureviews_*.json` files were tuned and scored on the same split and are superseded by `results/rureviews/`.
+`old_assignment/` holds an earlier course assignment on store review ratings and is not part of this project.
