@@ -52,6 +52,9 @@ The dataset is downloaded on first use. Large encoders need a GPU: run `notebook
 | `rureviews/evaluate.py` | blend, ablation, confidence intervals, McNemar test |
 | `rureviews/report.py` | tables and figures for the report |
 | `results/rureviews/proba/` | validation and test probabilities of each model |
+| `results/rureviews_colab_run.zip` | raw output of the GPU notebook: probabilities, training logs and scores, no model weights |
+
+The archive contains the blend without rubert-tiny2 (79.44). The final blend adds rubert-tiny2, trained on a CPU, and scores 79.50; see `results/rureviews/final.json`.
 
 Model and blend selection uses validation data only. The test set is used for the final scores.
 
