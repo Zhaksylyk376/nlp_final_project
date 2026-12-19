@@ -1,0 +1,35 @@
+{
+  "model": "ai-forever/ruBert-large",
+  "name": "rubert_large_s0",
+  "epochs": 3,
+  "batch": 32,
+  "lr": 1e-05,
+  "layer_decay": 0.95,
+  "weight_decay": 0.01,
+  "smoothing": 0.05,
+  "max_len": 256,
+  "token_budget": 2560,
+  "seed": 0,
+  "checkpointing": false,
+  "max_steps": 0,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.6619605458918836,
+      "val_macro_f1": 0.7692816450332063
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.5512926051729712,
+      "val_macro_f1": 0.7887810261234293
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.504973574007639,
+      "val_macro_f1": 0.7861618170081212
+    }
+  ],
+  "seconds": 2174.9033691883087,
+  "device": "cuda",
+  "parameters": 426911747
+}

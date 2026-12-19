@@ -1,0 +1,55 @@
+{
+  "splits": {
+    "train": {
+      "reviews": 63114,
+      "tokens": 1295108,
+      "mean_tokens": 20.520138162689737,
+      "oov": 0.0,
+      "labels": [
+        21101,
+        21074,
+        20939
+      ]
+    },
+    "val": {
+      "reviews": 13409,
+      "tokens": 279707,
+      "mean_tokens": 20.859646506078008,
+      "oov": 0.018508653698334328,
+      "labels": [
+        4367,
+        4420,
+        4622
+      ]
+    },
+    "test": {
+      "reviews": 13477,
+      "tokens": 279172,
+      "mean_tokens": 20.714699117014174,
+      "oov": 0.017981746020374535,
+      "labels": [
+        4532,
+        4506,
+        4439
+      ]
+    }
+  },
+  "vocabulary": 44838,
+  "labels": [
+    "negative",
+    "neutral",
+    "positive"
+  ],
+  "repeated_rows": 6076,
+  "conflicting_rows": 3850,
+  "majority_agreement_on_repeated": 0.8056287030941409,
+  "chars": {
+    "count": 90000.0,
+    "mean": 130.06931111111112,
+    "std": 126.13718494060846,
+    "min": 1.0,
+    "50%": 91.0,
+    "95%": 372.0,
+    "max": 1007.0
+  }
+}

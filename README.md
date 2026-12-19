@@ -1,73 +1,58 @@
-# Russian Review Rating Prediction (NLP course final, Autumn 2026)
+# Sentiment classification of Russian product reviews
 
-Five-class ordinal classification: predict the integer rating (1--5) a user assigned to a short Russian-language review. Dataset: 48 665 train rows, 12 167 test rows (format `index, text`), submission format `index, rate`.
+Final project for the NLP course, autumn 2026. Three-class sentiment (negative, neutral, positive) on [RuReviews](https://github.com/sismetanin/rureviews), 90,000 reviews. The system blends two TF-IDF models with fine-tuned pretrained encoders.
 
-## Repository layout
+The report is in `report/report.tex`. All scores are in `results/rureviews/final.json`.
 
+## Published results on RuReviews
+
+| System | Macro F1 |
+|---|---|
+| Word2Vec + CNN, [Smetanin & Komarov, 2019](https://ieeexplore.ieee.org/document/8807792) | 75.45 |
+| RuBERT, [Smetanin & Komarov, 2021](https://doi.org/10.1016/j.ipm.2020.102484) | 77.44 |
+| XLM-RoBERTa-large, [model card](https://huggingface.co/sismetanin/xlm_roberta_large-ru-sentiment-rureviews) | 78.81 |
+
+## Our results
+
+| System | Macro F1 on our test set |
+|---|---|
+| Word TF-IDF + LR | 74.60 |
+| rubert-tiny2 | 76.48 |
+| ruRoBERTa-large, seed 0 | 78.87 |
+| XLM-RoBERTa-large, trained by us | 79.13 |
+| **Blend of all models** | **79.50** (95% interval 78.83-80.18) |
+
+On the same test set the blend is 0.37 points above our XLM-RoBERTa-large (paired 95% interval 0.02-0.71, McNemar p = 0.063).
+
+The authors of the published results used their own test samples of the same corpus, so the comparison with our scores is not on identical test data.
+
+## Reproduce
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+
+python -m rureviews.stats
+python -m rureviews.linear word
+python -m rureviews.linear char
+python -m rureviews.transformer --model cointegrated/rubert-tiny2 --name rubert_tiny2 --batch 64 --lr 1e-4 --max-len 128
+python -m rureviews.evaluate
+python -m rureviews.report
 ```
-nlp_final_project/
-├── notebooks/
-│   ├── 01_data_exploration.ipynb    # EDA, class balance, keywords, split
-│   ├── 02_baselines.ipynb           # Word & char TF-IDF + LR, SVD + stylometry + LGBM
-│   ├── 03_rubert_tiny_ft.ipynb      # rubert-tiny2 fine-tune (CPU)
-│   └── 04_our_approach.ipynb        # Stacked ensemble + E-rating decoding + submission
-├── src/
-│   ├── data.py                      # loaders, stratified split, submission writer
-│   ├── features.py                  # stylometry, embeddings (rubert-tiny2)
-│   ├── models.py                    # pipelines, fine-tune wrapper, E-round decoder
-│   └── eval.py                      # accuracy, macro-F1, QWK, MAE, dump_metrics
-├── report/
-│   ├── report.tex                   # ready for Overleaf
-│   └── references.bib
-├── data/
-│   └── raw/                         # train.csv / test.csv / sample_submission.csv
-├── results/                         # metrics.json + submission_*.csv
-└── requirements.txt
-```
 
-## Setup
+The dataset is downloaded on first use. Large encoders need a GPU: run `notebooks/05_rureviews_gpu.ipynb` in Colab or Kaggle and unpack the resulting archive into `results/rureviews/`.
 
-Python 3.14 breaks `transformers` + `sentencepiece`; pin 3.12. CPU is enough.
+## Layout
 
-```fish
-cd ~/nlp_final_project
-uv venv .venv --python 3.12
-source .venv/bin/activate.fish
-uv pip install -r requirements.txt
-jupyter lab
-```
+| Path | Contents |
+|---|---|
+| `rureviews/data.py` | download, 70/15/15 split that keeps repeated texts together |
+| `rureviews/linear.py` | TF-IDF with logistic regression |
+| `rureviews/transformer.py` | encoder fine-tuning |
+| `rureviews/evaluate.py` | blend, ablation, confidence intervals, McNemar test |
+| `rureviews/report.py` | tables and figures for the report |
+| `results/rureviews/proba/` | validation and test probabilities of each model |
 
-Run notebooks `01 → 04` in order. Numbers accumulate in `results/metrics.json`; final submission in `results/submission_OURS_eround.csv`.
+Model and blend selection uses validation data only. The test set is used for the final scores.
 
-## Task
-
-* **Input:** short Russian review (median 86 chars, up to 4 kB).
-* **Target:** integer `rate ∈ {1, 2, 3, 4, 5}` (ordinal, highly imbalanced — 54% are 5-star).
-* **Primary metric (leaderboard):** accuracy on the hidden test split.
-* **Secondary metrics we track:** macro-F$_1$, quadratic-weighted $\kappa$, MAE.
-
-## Approach
-
-| ID       | Features                                        | Model          | Role                        |
-|----------|-------------------------------------------------|----------------|-----------------------------|
-| B1       | Word TF–IDF (1–2 grams, min_df=2)               | LogReg (balanced) | Non-neural reference        |
-| B2       | Char TF–IDF (3–5 grams)                         | LogReg (balanced) | Robust to misspellings      |
-| B3       | TF-IDF-SVD (200-d) + 13 stylometry features     | LightGBM       | Non-neural upper bound      |
-| B4       | `cointegrated/rubert-tiny2` fine-tuned 3 epochs | —              | Semantic branch             |
-| **Ours** | $[p_\text{word}; p_\text{char}; p_\text{rubert}; \text{Sty}] \in \mathbb{R}^{28}$ | LightGBM meta + E-round decoding | Stacked ensemble            |
-
-Decoding uses the Bayes-optimal rule under squared ordinal loss:
-$\hat y = \mathrm{round}(\sum_i (i{+}1)\,p_i)$, clipped to $[1, 5]$ — this improves QWK/MAE at essentially no cost to accuracy.
-
-## Previous art targets
-
-* RuReviews 3-class sentiment: fastText + CNN → macro-F$_1$ 71% (Smetanin & Komarov 2019); transformer baselines reach ~83% (Zmitrovich et al. 2023). Our 5-class task is harder, but the relative gain of stacking matches their reported ensemble gains.
-* Standard ordinal E-round decoding — Pedregosa et al. 2017 — is Bayes-optimal under squared loss; empirically improves QWK on all our models.
-
-## Submitting
-
-Running `04_our_approach.ipynb` writes `results/submission_OURS_eround.csv` in the required `index,rate` format. Upload to the competition page, paste the GitHub URL in the course submission's *Решение* field.
-
-## License
-
-Code: MIT. Dataset retains its competition license.
+The remaining files (`src/`, notebooks 01-04, scripts in the root) belong to an earlier course assignment on store review ratings and are not part of this project. The old `results/rureviews_*.json` files were tuned and scored on the same split and are superseded by `results/rureviews/`.

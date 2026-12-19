@@ -1,0 +1,35 @@
+{
+  "model": "ai-forever/ruRoberta-large",
+  "name": "ruroberta_large_s0",
+  "epochs": 3,
+  "batch": 32,
+  "lr": 1e-05,
+  "layer_decay": 0.95,
+  "weight_decay": 0.01,
+  "smoothing": 0.05,
+  "max_len": 256,
+  "token_budget": 2560,
+  "seed": 0,
+  "checkpointing": false,
+  "max_steps": 0,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.6534744804645749,
+      "val_macro_f1": 0.7786816329989766
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.5580390651058453,
+      "val_macro_f1": 0.7951448725319091
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.5180320033850313,
+      "val_macro_f1": 0.7936197881171733
+    }
+  ],
+  "seconds": 2075.9406855106354,
+  "device": "cuda",
+  "parameters": 355362819
+}

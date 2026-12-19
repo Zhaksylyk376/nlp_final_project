@@ -1,0 +1,35 @@
+{
+  "model": "deepvk/RuModernBERT-base",
+  "name": "rumodernbert_base_s0",
+  "epochs": 3,
+  "batch": 32,
+  "lr": 3e-05,
+  "layer_decay": 0.95,
+  "weight_decay": 0.01,
+  "smoothing": 0.05,
+  "max_len": 256,
+  "token_budget": 2560,
+  "seed": 0,
+  "checkpointing": false,
+  "max_steps": 0,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.7025635099405252,
+      "val_macro_f1": 0.7818722314191078
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.5428475946314478,
+      "val_macro_f1": 0.7855508565920175
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.449074162688584,
+      "val_macro_f1": 0.7866641326728132
+    }
+  ],
+  "seconds": 1161.316124677658,
+  "device": "cuda",
+  "parameters": 149607171
+}
