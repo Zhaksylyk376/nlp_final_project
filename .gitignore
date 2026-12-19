@@ -13,4 +13,3 @@ results/*.npy
 results/catboost_val_idx.npy
 mlruns/
 mlflow.db
-report/overleaf.zip
