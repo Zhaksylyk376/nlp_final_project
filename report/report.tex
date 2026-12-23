@@ -34,7 +34,7 @@ Our work differs from earlier studies on this corpus in four ways:
 \begin{itemize}
     \item We combine lexical models and pretrained encoders, while earlier work on RuReviews reports single models.
     \item We group repeated texts before splitting the data. The corpus has \RepeatedRows{} rows whose text occurs more than once, and a plain random split puts copies of one text in both training and test data.
-    \item We choose all hyper-parameters and blend weights on validation data and report confidence intervals on the test set.
+    \item We make every choice, including the blend weights, without looking at test scores and report confidence intervals on the test set.
     \item We run the best published model ourselves and compare the systems review by review, first on the reviews that neither system was trained on and then on the split that the published model was trained with.
 \end{itemize}
 
@@ -164,6 +164,8 @@ We also report macro precision and recall. Confidence intervals are 95\% percent
 All models are trained on the training set only. The validation set is used to choose the regularisation of logistic regression, the best epoch of each encoder and the blend weights. The test set is used only for scoring, and no choice was based on it. The encoder settings are given in Table~\ref{tab:runs}. We use AdamW with weight decay of 0.01 and clip the gradient norm at 1. Batches are formed from reviews of similar length to reduce padding.
 
 We do not use public checkpoints that were already fine-tuned on RuReviews, because they may have been trained on our test reviews. Section~\ref{sec:leakage} shows that this is the case for the best one.
+
+\textbf{Choice of settings.} The encoder settings were fixed before training and not tuned, because one run of a large encoder takes most of an hour on a GPU. We started from the ranges recommended for BERT \cite{devlin2019bert}: learning rates from $2 \cdot 10^{-5}$ to $5 \cdot 10^{-5}$ and 2 to 4 epochs. Large encoders get a lower rate, which makes unstable training less likely, and the small rubert-tiny2 gets a higher one. Three epochs are enough: the best validation score came in the second epoch in 6 of our 10 finished runs. The length limit of 256 tokens cuts fewer than 0.3\% of the training reviews for ruRoBERTa-large and XLM-RoBERTa-large. The limit of 128 for rubert-tiny2 cuts 1.9\% and saves time on a CPU. A search over these settings might improve the single models further.
 
 \begin{table}[tbh!]
 \centering
