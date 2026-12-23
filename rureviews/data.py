@@ -1,13 +1,16 @@
+import os
 import re
 import urllib.request
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from sklearn.model_selection import train_test_split
 
 ROOT = Path(__file__).resolve().parents[1]
 CSV = ROOT / "data" / "raw" / "rureviews.csv"
-OUT = ROOT / "results" / "rureviews"
+SPLIT = os.environ.get("RUREVIEWS_SPLIT", "grouped")
+OUT = ROOT / "results" / {"grouped": "rureviews", "reference": "rureviews_reference"}[SPLIT]
 PROBA = OUT / "proba"
 URL = "https://raw.githubusercontent.com/sismetanin/rureviews/master/women-clothing-accessories.3-class.balanced.csv"
 LABELS = ["negative", "neutral", "positive"]
@@ -43,8 +46,14 @@ def split(df):
     }
 
 
+def reference_split(df):
+    rest, test = train_test_split(np.arange(len(df)), test_size=0.15, random_state=42)
+    train, val = train_test_split(rest, test_size=len(test), random_state=42)
+    return {name: df.iloc[np.sort(rows)].reset_index(drop=True) for name, rows in (("train", train), ("val", val), ("test", test))}
+
+
 def load_splits():
-    return split(load())
+    return {"grouped": split, "reference": reference_split}[SPLIT](load())
 
 
 def save_proba(name, val, test):

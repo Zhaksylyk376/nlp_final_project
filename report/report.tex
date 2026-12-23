@@ -6,7 +6,9 @@
 \usepackage[english]{babel}
 \usepackage{graphicx}
 \usepackage{tikz}
-\usepackage{hyperref}
+\usepackage[hidelinks]{hyperref}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.1}
 
 \makeatletter
 \newcommand{\tableinput}[1]{\@@input #1 }
@@ -20,7 +22,7 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-We study three-class sentiment classification on RuReviews, a public corpus of 90,000 Russian reviews of women's clothes. We fine-tune pretrained encoders, train two TF--IDF models, and combine their class probabilities with weights fitted on a validation set. Texts that occur more than once are kept within one part of the split, so no test text is seen in training. The blend reaches a macro $F_1$ of \BlendF\% on the test set. \Verdict{} Project code: \url{https://github.com/Zhaksylyk376/nlp_final_project}.
+We study three-class sentiment classification on RuReviews, a public corpus of 90,000 Russian reviews of women's clothes. We fine-tune pretrained encoders, train two TF--IDF models, and combine their class probabilities with weights fitted on a validation set. Texts that occur more than once are kept within one part of the split, so no test text is seen in training. The blend reaches a macro $F_1$ of \BlendF\% on our test set; the best published score, 78.81\%, was measured on another test sample. We recover the unpublished split behind that score and show that the published model was trained on \SeenShare\% of our test reviews. On the \Unseen{} reviews that neither system was trained on, the two are statistically tied (\BlendUnseen\% against \CkptUnseen\%). A prompted 4-billion-parameter language model reaches only \LlmFew\% on a sample of the test set. Project code: \url{https://github.com/Zhaksylyk376/nlp_final_project}.
 \end{abstract}
 
 \section{Introduction}
@@ -28,11 +30,12 @@ Online stores receive more reviews than people can read. Automatic sentiment cla
 
 Russian is a harder case than English for this task. Its rich inflection spreads one word over many surface forms, and reviews are short and full of typos. The neutral class is the main difficulty: a three-star review usually mixes praise and complaints.
 
-Our work differs from earlier studies on this corpus in three ways:
+Our work differs from earlier studies on this corpus in four ways:
 \begin{itemize}
     \item We combine lexical models and pretrained encoders, while earlier work on RuReviews reports single models.
     \item We group repeated texts before splitting the data. The corpus has \RepeatedRows{} rows whose text occurs more than once, and a plain random split puts copies of one text in both training and test data.
     \item We choose all hyper-parameters and blend weights on validation data and report confidence intervals on the test set.
+    \item We run the best published model on our own test set and compare the systems review by review, after removing the reviews it was trained on.
 \end{itemize}
 
 \subsection{Team}
@@ -40,13 +43,40 @@ Our work differs from earlier studies on this corpus in three ways:
 
 \section{Related Work}
 \label{sec:related}
-\textbf{RuReviews.} The corpus was introduced by \cite{smetanin2019cnn}. The authors trained a convolutional network in the style of \cite{kim2014cnn} on Word2Vec embeddings and reported a macro $F_1$ of 75.45\%. Later, \cite{smetanin2021deep} fine-tuned multilingual BERT, RuBERT and two versions of the Multilingual Universal Sentence Encoder on seven Russian sentiment datasets. On RuReviews, RuBERT was the best with 77.44\%, followed by multilingual BERT with 77.31\%. The same author published further fine-tuned models, and the best one on RuReviews is XLM-RoBERTa-large with 78.81\% \cite{smetanin2021card}. This is the highest score on this dataset that we found.
+\textbf{RuReviews.} The corpus was introduced by \cite{smetanin2019cnn}. The authors trained a convolutional network in the style of \cite{kim2014cnn} on Word2Vec embeddings and reported a macro $F_1$ of 75.45\%. Later, \cite{smetanin2021deep} fine-tuned multilingual BERT, RuBERT and two versions of the Multilingual Universal Sentence Encoder on seven Russian sentiment datasets. On RuReviews, RuBERT was the best with 77.44\%, followed by multilingual BERT with 77.31\%. The same author published further fine-tuned models, and the best one on RuReviews is XLM-RoBERTa-large with 78.81\% \cite{smetanin2021card}. The model card compares 12 pretrained models on this corpus, and XLM-RoBERTa-large is the best of them, ahead of LaBSE with 78.47\% and XLM-RoBERTa-base with 78.28\%. This is the highest score on this dataset that we found.
 
 \textbf{Other Russian sentiment corpora.} RuSentiment \cite{rogers2018rusentiment} contains manually labelled social media posts. It differs from RuReviews in both domain and annotation, as RuReviews labels come from user ratings.
 
 \textbf{Pretrained encoders for Russian.} RuBERT \cite{kuratov2019rubert} was obtained by adapting multilingual BERT to Russian Wikipedia and news. XLM-RoBERTa \cite{conneau2020xlmr} was trained on web text in about 100 languages. \cite{zmitrovich2024family} released a family of Russian models that includes ruBERT-large and ruRoBERTa-large. The compact model rubert-tiny2 \cite{dale2021tiny} is small enough to be fine-tuned without a GPU.
 
-\textbf{Fine-tuning and model combination.} \cite{howard2018ulmfit} proposed lower learning rates for lower layers, and \cite{sun2019finetune} confirmed that this helps BERT in text classification. Combining the outputs of several models with a second-level model goes back to stacked generalization \cite{wolpert1992stacked}.
+\textbf{Recent encoders.} ModernBERT \cite{warner2024modernbert} updated the BERT design with rotary position embeddings, alternating local and global attention and training on 2 trillion tokens. RuModernBERT \cite{deepvk2025rumodernbert} applies this design to Russian, English and code. For Russian, \cite{snegirev2025rumteb} released ruMTEB, a benchmark of text embeddings that includes RuReviews as a classification task. In ruMTEB a logistic regression is trained on frozen embeddings of only a few labelled examples, the metric is accuracy, and the test sample is different, so its scores are not comparable with fine-tuned classifiers.
+
+\textbf{Large language models.} Instruction-tuned large language models (LLMs) can classify sentiment from a prompt without task-specific training. \cite{zhang2024reality} evaluated LLMs on 13 sentiment tasks over 26 datasets. LLMs did well on simple tasks such as polarity classification, but lagged behind small models trained on domain data on tasks that need finer or structured sentiment. Their advantage was in few-shot settings, where little labelled data is available. For Russian, the RuSentNE-2023 shared task \cite{golubev2023rusentne} studied sentiment towards named entities in news. On its data \cite{rusnachenko2024llm} found that zero-shot LLMs were about as good as fine-tuned BERT-style encoders, and that the best results came from a fine-tuned Flan-T5, which surpassed earlier encoder-based classifiers. In RuOpinionNE-2024 \cite{loukachevitch2025ruopinionne}, a shared task on extracting opinions from Russian news, the best result also came from a fine-tuned LLM.
+
+\textbf{Encoders against LLMs.} \cite{bucher2024finetuned} compared prompted GPT-4 and Claude Opus with fine-tuned BERT-style models on sentiment, emotion and political position data, and fine-tuning won in all cases. \cite{vajjala2025where} studied 32 datasets in 8 languages and found that zero-shot LLMs do well on sentiment but lose to trained classifiers on other tasks. The closest study to ours is \cite{karakas2026turkish}, on Turkish shop reviews with the same three classes. A fine-tuned BERT reached an accuracy of 0.837 and the best prompted LLM 0.773. The gap came from the neutral class: without it, both reached about 0.90. We found no peer-reviewed LLM results on RuReviews, so we ran this comparison ourselves (Section~\ref{sec:llm}).
+
+\textbf{Fine-tuning and model combination.} \cite{howard2018ulmfit} proposed lower learning rates for lower layers, and \cite{sun2019finetune} confirmed that this helps BERT in text classification. Combining the outputs of several models with a second-level model goes back to stacked generalization \cite{wolpert1992stacked}. An ensemble improves on its members only when they make different errors \cite{dietterich2000ensemble, kuncheva2003diversity}, so members should differ in features, architecture or training data.
+
+\textbf{Choice of models.} The members differ along these lines (Table~\ref{tab:choice}). The TF--IDF models see words and characters directly, while the encoders see subword units and context. Among the encoders, ruBERT-large and ruRoBERTa-large were pretrained on Russian text, XLM-RoBERTa-large on text in about 100 languages, and RuModernBERT has a newer architecture. Two seeds of ruRoBERTa-large add variation from training alone. rubert-tiny2 is a small model that a CPU can fine-tune. XLM-RoBERTa-large is included also because it holds the best published score on RuReviews. Prompted LLMs are tested as a separate baseline and are not part of the blend.
+
+\begin{table}[tbh!]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|l|lll|}
+\hline
+Model & Input & Pretraining data & Year \\
+\hline
+Word / char TF--IDF + LR & words, characters & none & -- \\
+rubert-tiny2 & subwords & Russian, English & 2021 \\
+XLM-RoBERTa-large & subwords & about 100 languages & 2020 \\
+ruBERT-large, ruRoBERTa-large & subwords & Russian & 2024 \\
+RuModernBERT-base & subwords & Russian, English, code & 2025 \\
+\hline
+\end{tabular}
+\caption{Members of the blend and how they differ. The year is that of the cited paper or model card.}
+\label{tab:choice}
+\end{table}
 
 \section{Model Description}
 \label{sec:model}
@@ -91,7 +121,24 @@ We use RuReviews \cite{smetanin2019cnn}, which is available online\footnote{\url
 
 \textbf{Repeated texts and label noise.} We lowercased the texts and removed punctuation to find copies. There are \RepeatedRows{} rows whose normalised text occurs more than once, and \ConflictRows{} of them belong to texts that appear with different labels. Even a classifier that always gives the most frequent label of a repeated text would be right on only \MajorityAgreement\% of these rows. Part of the error is therefore caused by the labels and not by the model.
 
-\textbf{Split.} We follow the 70/15/15 proportions of \cite{smetanin2021deep}, but assign whole groups of repeated texts to one part, stratified by class. Table~\ref{tab:statistics} shows the result. The exact split of the earlier work is not published, so scores are compared across different test samples of the same corpus.
+\textbf{Examples.} Table~\ref{tab:examples} shows two training reviews of each class, drawn at random from reviews of 30 to 90 characters. The second neutral review contains only complaints but was given three stars, which shows how star ratings make the neutral class noisy.
+
+\begin{table}[tbh!]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|p{0.72\linewidth}|c|}
+\hline
+Review & Label \\
+\hline
+\tableinput{generated/examples.tex}
+\hline
+\end{tabular}
+\caption{Labelled reviews from the training set, in the original spelling.}
+\label{tab:examples}
+\end{table}
+
+\textbf{Split.} We follow the 70/15/15 proportions of \cite{smetanin2021deep}, but assign whole groups of repeated texts to one part, stratified by class. Table~\ref{tab:statistics} shows the result. The earlier work gives only the proportions of its split. We recover the split itself in Section~\ref{sec:leakage}.
 
 \begin{table}[tbh!]
 \begin{center}
@@ -116,11 +163,12 @@ We also report macro precision and recall. Confidence intervals are 95\% percent
 \subsection{Experiment Setup}
 All models are trained on the training set only. The validation set is used to choose the regularisation of logistic regression, the best epoch of each encoder and the blend weights. The test set is used only for scoring, and no choice was based on it. The encoder settings are given in Table~\ref{tab:runs}. We use AdamW with weight decay of 0.01 and clip the gradient norm at 1. Batches are formed from reviews of similar length to reduce padding.
 
-We do not use public checkpoints that were already fine-tuned on RuReviews, because they may have been trained on our test reviews.
+We do not use public checkpoints that were already fine-tuned on RuReviews, because they may have been trained on our test reviews. Section~\ref{sec:leakage} shows that this is the case for the best one.
 
 \begin{table}[tbh!]
 \centering
 \small
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{|l|cccccc|}
 \hline
 Encoder & Size & Epochs & Batch & Rate & Max length & Device \\
@@ -133,18 +181,22 @@ Encoder & Size & Epochs & Batch & Rate & Max length & Device \\
 \end{table}
 
 \subsection{Baselines}
+\label{sec:baselines}
 The two TF--IDF models with logistic regression serve as simple baselines. The inverse regularisation strength is chosen from $\{0.5, 1, 2, 4\}$. Every single encoder is also a baseline for the blend. Published baselines are described in Section~\ref{sec:related}.
 
+\textbf{Choice of the reference model.} We compare with XLM-RoBERTa-large for three reasons. First, its 78.81\% \cite{smetanin2021card} is the highest macro $F_1$ on three-class RuReviews that we found in papers and model cards as of December 2026, and it was selected among 12 models. Second, the newer results on this corpus that we found do not replace it: ruMTEB \cite{snegirev2025rumteb} measures frozen embeddings by accuracy. Third, a reference from 2021 may be outdated, so we also fine-tuned newer encoders on our split: ruBERT-large and ruRoBERTa-large \cite{zmitrovich2024family} and RuModernBERT-base \cite{deepvk2025rumodernbert}. None of them scored above our XLM-RoBERTa-large on the test set (Table~\ref{tab:results}), so it is still a strong reference.
+
 \section{Results}
-Table~\ref{tab:results} compares our models with published results. The blend reaches a macro $F_1$ of \BlendF\% (95\% interval \BlendLow--\BlendHigh). \Verdict
+Table~\ref{tab:results} compares our models with published results. The blend reaches a macro $F_1$ of \BlendF\% (95\% interval \BlendLow--\BlendHigh). The best published score is 78.81\%. The two numbers come from different test samples, so their difference alone does not show which system is better. We therefore make two direct comparisons.
 
 The best single model on validation data is \BestSingle{}, with \BestSingleF\% on the test set. The blend is right where this model is wrong on \Wins{} test reviews, and the opposite happens on \Losses{} (McNemar test, $p \PText$).
 
-\textbf{Comparison with the previous best model on the same data.} Published scores were measured on other test samples, so we also fine-tuned XLM-RoBERTa-large, the previous best model on this corpus, on our split. It reaches \XlmrF\%. The blend is better by \XlmrGain{} points, with a 95\% paired bootstrap interval of \XlmrGainLow{} to \XlmrGainHigh{}. The blend alone is right on \XlmrWins{} reviews and XLM-RoBERTa-large alone on \XlmrLosses{} (McNemar test, $p \XlmrPText$). The gain over this model is therefore small and at the edge of statistical significance.
+\textbf{Comparison with the same architecture.} We fine-tuned XLM-RoBERTa-large on our split. It reaches \XlmrF\%. The blend is better by \XlmrGain{} points, with a 95\% paired bootstrap interval of \XlmrGainLow{} to \XlmrGainHigh{}. The blend alone is right on \XlmrWins{} reviews and XLM-RoBERTa-large alone on \XlmrLosses{} (McNemar test, $p \XlmrPText$). The gain is small and at the edge of statistical significance.
 
 \begin{table}[!tbh]
 \centering
-\small
+\footnotesize
+\setlength{\tabcolsep}{3pt}
 \begin{tabular}{|l|cccc|}
 \hline
 System & P & R & Macro $F_1$ & 95\% interval \\
@@ -156,11 +208,70 @@ System & P & R & Macro $F_1$ & 95\% interval \\
 \label{tab:results}
 \end{table}
 
-Table~\ref{tab:weights} shows the contribution of each model. The last column is the test score after the model is removed and the weights are fitted again. The large encoders carry most of the weight. The TF--IDF models help when the only encoder is rubert-tiny2, but add almost nothing next to the large encoders.
+\subsection{The published model on our test set}
+\label{sec:leakage}
+We also ran the published XLM-RoBERTa-large checkpoint \cite{smetanin2021card} on our test set. It scores \CkptAll\%, almost six points above the 78.81\% that its author reports on held-out data. This suggests that it was trained on many of our test reviews, so we tried to recover its training set.
+
+For every test review we took the log-probability that the checkpoint gives to the true label and removed the part explained by our own models. A model is more confident on reviews it was trained on. We then generated \Hypotheses{} candidate splits with the standard \texttt{train\_test\_split} function, using different seeds and test sizes, and compared this confidence between the two parts of each split. Random seed 42 with a 15\% test part, taken without stratification, stands out clearly. With a second cut of the same size for validation, the $z$-score is \SplitZ, while no other seed exceeds \OtherZ.
+
+As a check, we scored the checkpoint on the 13,500 test reviews of the recovered split. It gets \CkptRecovered\%, against 78.81\% in the model card. The match is not exact, and we do not know the reason, which may be a different text length limit or library version. The score is still far from the \CkptSeen\% on the reviews that we identify as its training data.
 
 \begin{table}[!tbh]
 \centering
 \small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|l|ccc|}
+\hline
+Our test reviews & Reviews & Published model & Our blend \\
+\hline
+\tableinput{generated/leakage.tex}
+\hline
+\end{tabular}
+\caption{Macro $F_1$ of the published model and of our blend on the same reviews, \%.}
+\label{tab:leakage}
+\end{table}
+
+Table~\ref{tab:leakage} splits our test set accordingly. The published model was trained on \SeenShare\% of it and scores \CkptSeen\% there. On the other \Unseen{} reviews, which neither system was trained on, it scores \CkptUnseen\% and our blend \BlendUnseen\%. The difference of \UnseenGain{} points has a 95\% interval of $\UnseenLow$ to $\UnseenHigh$ (McNemar test, $p \UnseenP$). On equal terms the two systems are tied, and we do not claim that the blend is better.
+
+\subsection{Prompted large language model}
+\label{sec:llm}
+We tested whether a recent LLM can replace the trained classifiers. We used Qwen3.5-4B \cite{qwen2026qwen35} with 4-bit weights, which fits in the memory of our laptop. The prompt is in Russian. It explains how star ratings map to the three classes and asks for one word. We do not generate free text: the prediction is the label whose first token has the highest probability.
+
+The prompt and the number of examples were chosen on 400 validation reviews. A plain prompt that only names the classes scored 55.0\%, and adding the star rule raised this to 59.1\%. With 4 labelled training reviews per class the score was 64.6\%, and with 8 per class 64.0\%. We then ran the star prompt without examples and with \LlmFewShots{} examples on \LlmReviews{} random test reviews. Table~\ref{tab:llm} compares them with our models on the same reviews.
+
+\begin{table}[!tbh]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|l|ccccc|}
+\hline
+System & Negative & Neutral & Positive & Macro $F_1$ & 95\% interval \\
+\hline
+\tableinput{generated/llm.tex}
+\hline
+\end{tabular}
+\caption{Prompted LLM and trained models on the same \LlmReviews{} test reviews: $F_1$ by class and macro $F_1$, \%.}
+\label{tab:llm}
+\end{table}
+
+The LLM reaches \LlmFew\% with examples and \LlmZero\% without them, below even the word TF--IDF model. Most of the gap is in the neutral class, as \cite{karakas2026turkish} found for Turkish. The model predicts neutral for \LlmFewNeutral\% of the reviews with examples and for \LlmZeroNeutral\% without them, while the true share is 33\%. A three-star rating is a convention of the shop that the text often does not reveal, and trained models learn it from 63,000 examples. The LLM is also slow, at about \LlmFewSeconds{} seconds per review on a CPU. This result holds for one small model with prompting only. A larger or fine-tuned LLM may do better.
+
+\subsection{Contribution of the models}
+Table~\ref{tab:weights} shows the contribution of each model. The last column is the test score after the model is removed and the weights are fitted again. The large encoders carry most of the weight. The TF--IDF models help when the only encoder is rubert-tiny2, but add almost nothing next to the large encoders.
+
+Fig.~\ref{fig:diversity} shows why. Errors of two ruRoBERTa-large runs correlate at \SeedCorr, while errors of TF--IDF models and large encoders correlate at \CrossLow--\CrossHigh. The lexical models are the most different members, but too weak to earn much weight. For each size we also took the subset with the lowest validation loss. Four models (\FourMembers) reach \FourF\% on the test set, the same as all eight, so a smaller blend would be enough. Equal weights give \UniformF\%, so the gain comes from combining models and not from tuning the weights. All eight models are wrong on \AllWrong\% of the validation reviews, which limits any blend of them.
+
+\begin{figure}[!tbh]
+    \centering
+    \includegraphics[width=\linewidth]{generated/diversity.pdf}
+    \caption{Left: correlation of errors on the validation set. Right: macro $F_1$ of the best subset of each size, chosen by validation loss.}
+    \label{fig:diversity}
+\end{figure}
+
+\begin{table}[!tbh]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{|l|cc|}
 \hline
 Model & Weight & Macro $F_1$ without it \\
@@ -175,6 +286,7 @@ Model & Weight & Macro $F_1$ without it \\
 \begin{table}[!tbh]
 \centering
 \small
+\setlength{\tabcolsep}{4pt}
 \begin{tabular}{|l|ccc|}
 \hline
 Model & Negative & Neutral & Positive \\
@@ -198,6 +310,7 @@ Model & Negative & Neutral & Positive \\
 \begin{table}[!tbh]
     \centering
     \small
+    \setlength{\tabcolsep}{4pt}
     \begin{tabular}{|p{0.52\linewidth}|ccc|}
 \hline
 Review & True & Predicted & Probability \\
@@ -210,7 +323,7 @@ Review & True & Predicted & Probability \\
 \end{table}
 
 \section{Conclusion}
-We built a sentiment classifier for Russian product reviews that blends TF--IDF models with fine-tuned encoders. It reaches a macro $F_1$ of \BlendF\% on RuReviews. \Verdict{} On our split, the blend also scores \XlmrGain{} points higher than our own fine-tuned XLM-RoBERTa-large. We also showed that the corpus contains repeated texts with conflicting labels, and we proposed a split that keeps copies of one text together. The code, the split and the predicted probabilities of every model are published, so all the tables can be reproduced.
+We built a sentiment classifier for Russian product reviews that blends TF--IDF models with fine-tuned encoders. It reaches a macro $F_1$ of \BlendF\% on RuReviews, \XlmrGain{} points above our own fine-tuned XLM-RoBERTa-large on the same split. We recovered the split of the best published model and found that \SeenShare\% of our test reviews were in its training data. On the reviews that neither system was trained on, the two are tied, so a higher number on a different test sample would have been misleading. A small prompted LLM was well behind all trained models, mainly on the neutral class. We also showed that the corpus contains repeated texts with conflicting labels, and we proposed a split that keeps copies of one text together. The code, the split and the predicted probabilities of every model are published, so all the tables can be reproduced.
 
 \bibliographystyle{apalike}
 \bibliography{references}

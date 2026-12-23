@@ -5,9 +5,10 @@ import numpy as np
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from sklearn.metrics import f1_score
 
 from .data import LABELS, OUT, PROBA, ROOT, load_splits
-from .evaluate import blend
+from .evaluate import blend, bootstrap_interval
 
 GENERATED = ROOT / "report" / "generated"
 TITLES = {
@@ -19,6 +20,9 @@ TITLES = {
     "xlmr_large_s0": "XLM-RoBERTa-large",
     "rubert_large_s0": "ruBERT-large",
     "rumodernbert_base_s0": "RuModernBERT-base",
+    "qwen3_4b_lora": "Qwen3-4B, LoRA",
+    "frida_lora": "FRIDA, LoRA",
+    "xlmr_large_s1": "XLM-RoBERTa-large, seed 1",
     "blend": "Our blend",
 }
 ESCAPES = {"\\": " ", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#", "_": r"\_", "{": r"\{", "}": r"\}", "~": " ", "^": " "}
@@ -39,6 +43,82 @@ def title(name):
 
 def write(name, text):
     (GENERATED / name).write_text(text + "\n")
+
+
+def p_text(p):
+    return f"= {p:.3f}" if p >= 0.001 else "< 0.001"
+
+
+def leakage_tables():
+    leak = json.loads((OUT / "leakage.json").read_text())
+    names = {"seen": "Used to train the published model", "unseen": "Not used to train it", "all": "Whole test set"}
+    write("leakage.tex", "\n".join(
+        f"{label} & {leak[key]['reviews']:,} & {pct(leak[key]['published'])} & {pct(leak[key]['blend'])} \\\\" for key, label in names.items()))
+    u = leak["unseen"]
+    recovered = json.loads((ROOT / "results" / "rureviews_reference" / "published" / "xlmr_large_smetanin.json").read_text())
+    return {
+        "CkptRecovered": pct(recovered["macro_f1"]),
+        "Hypotheses": f"{leak['hypotheses']:,}", "SplitZ": f"{leak['train_z']:.1f}", "OtherZ": f"{leak['best_other_seed_z']:.1f}",
+        "SeenShare": f"{100 * leak['seen']['reviews'] / leak['all']['reviews']:.0f}", "CkptAll": pct(leak["all"]["published"]),
+        "CkptSeen": pct(leak["seen"]["published"]), "CkptUnseen": pct(u["published"]), "BlendUnseen": pct(u["blend"]),
+        "Unseen": f"{u['reviews']:,}", "UnseenGain": pct(u["blend"] - u["published"]), "UnseenP": p_text(u["p"]),
+        "UnseenLow": pct(u["gain_ci95"][0]), "UnseenHigh": pct(u["gain_ci95"][1]),
+    }
+
+
+def llm_tables(test, blended, final):
+    runs = sorted((json.loads(p.read_text()) for p in (OUT / "llm").glob("final_*.json")), key=lambda r: r["shots"])
+    if not runs:
+        return {}
+    y = test["label"].to_numpy()
+    rows = np.load(OUT / "llm" / f"{runs[0]['name']}_test.npz")["rows"]
+    entries, macros = [], {"LlmReviews": f"{len(rows):,}"}
+    for r, key in zip(runs, ("Zero", "Few")):
+        pred = np.load(OUT / "llm" / f"{r['name']}_test.npz")["logits"].argmax(1)
+        shots = f"{3 * r['shots']} examples" if r["shots"] else "zero-shot"
+        entries.append((f"Qwen3.5-4B, {shots}", pred))
+        macros |= {f"Llm{key}": pct(f1_score(y[rows], pred, average="macro")), f"Llm{key}Neutral": f"{100 * np.mean(pred == 1):.0f}",
+                   f"Llm{key}Seconds": f"{r['test']['seconds_per_review']:.1f}", f"Llm{key}Shots": str(3 * r["shots"])}
+    for n in ("tfidf_word", "rubert_tiny2", "xlmr_large_s0"):
+        entries.append((title(n), np.load(PROBA / f"{n}_test.npy").argmax(1)[rows]))
+    entries.append((title("blend"), blended[rows]))
+    lines = []
+    for label, pred in entries:
+        lo, hi = bootstrap_interval(y[rows], pred)
+        by_class = " & ".join(pct(v) for v in f1_score(y[rows], pred, average=None))
+        lines.append(f"{label} & {by_class} & {pct(f1_score(y[rows], pred, average='macro'))} & {100 * lo:.1f}--{100 * hi:.1f} \\\\")
+    write("llm.tex", "\n".join(lines))
+    return macros
+
+
+def diversity_figure(final):
+    names, corr = final["diversity"]["names"], np.array(final["diversity"]["error_correlation"])
+    short = [title(n).replace("--", "-").replace(", seed ", " s").replace(" + LR", "") for n in names]
+    fig, (left, right) = plt.subplots(1, 2, figsize=(8, 3.6), width_ratios=[1.25, 1])
+    left.imshow(corr, cmap="Blues", vmin=0.4, vmax=1)
+    left.set_xticks(range(len(names)), short, rotation=40, ha="right", fontsize=7)
+    left.set_yticks(range(len(names)), short, fontsize=7)
+    for i in range(len(names)):
+        for j in range(len(names)):
+            left.text(j, i, f"{corr[i, j]:.2f}", ha="center", va="center", fontsize=6.5, color="white" if corr[i, j] > 0.72 else "black")
+    sizes = [len(r["members"]) for r in final["subsets"]]
+    right.plot(sizes, [100 * r["val_macro_f1"] for r in final["subsets"]], marker="o", color="#2f6db3", label="Validation")
+    right.plot(sizes, [100 * r["test_macro_f1"] for r in final["subsets"]], marker="s", color="#c4622d", label="Test")
+    right.set_xlabel("Models in the blend")
+    right.set_ylabel("Macro F1, %")
+    right.set_xticks(sizes)
+    right.legend(frameon=False)
+    right.spines[["top", "right"]].set_visible(False)
+    fig.tight_layout()
+    fig.savefig(GENERATED / "diversity.pdf", metadata={"CreationDate": None})
+    a, b = names.index("ruroberta_large_s0"), names.index("ruroberta_large_s1")
+    lexical = [i for i, n in enumerate(names) if n.startswith("tfidf")]
+    neural = [i for i in range(len(names)) if i not in lexical and names[i] != "rubert_tiny2"]
+    cross = corr[np.ix_(lexical, neural)]
+    four = final["subsets"][3]
+    return {"SeedCorr": f"{corr[a, b]:.2f}", "CrossLow": f"{cross.min():.2f}", "CrossHigh": f"{cross.max():.2f}",
+            "AllWrong": f"{100 * final['diversity']['all_wrong']:.1f}", "UniformF": pct(final["uniform_macro_f1"]),
+            "FourF": pct(four["test_macro_f1"]), "FourMembers": ", ".join(title(n) for n in four["members"])}
 
 
 def clean(text):
@@ -88,29 +168,29 @@ def main():
         rf"Vocabulary size & \multicolumn{{3}}{{c|}}{{{stats['vocabulary']:,}}} \\",
     ]))
 
-    ours, top = results["blend"], max(published.values())
+    ours = results["blend"]
     lo, hi = ours["ci95"]
-    if lo > top:
-        verdict = "This is above 78.81\\%, the best published score we found, and the whole confidence interval lies above it."
-    elif ours["macro_f1"] > top:
-        verdict = "This is above the best published score, but that score lies inside our confidence interval."
-    else:
-        verdict = f"This is {100 * (top - ours['macro_f1']):.2f} points below the best published score, so we do not claim the state of the art."
     best = final["best_single"]
     mc, xl = final["comparisons"][best], final["comparisons"]["xlmr_large_s0"]
-    p_text = lambda c: f"= {c['p']:.3f}" if c["p"] >= 0.001 else "< 0.001"
     macros = {
-        "BlendF": pct(ours["macro_f1"]), "BlendLow": pct(lo), "BlendHigh": pct(hi), "Verdict": verdict,
+        "BlendF": pct(ours["macro_f1"]), "BlendLow": pct(lo), "BlendHigh": pct(hi),
         "BestSingle": title(best), "BestSingleF": pct(results[best]["macro_f1"]),
-        "Wins": str(mc["wins"]), "Losses": str(mc["losses"]), "PText": p_text(mc),
-        "XlmrF": pct(results["xlmr_large_s0"]["macro_f1"]), "XlmrWins": str(xl["wins"]), "XlmrLosses": str(xl["losses"]), "XlmrPText": p_text(xl),
+        "Wins": str(mc["wins"]), "Losses": str(mc["losses"]), "PText": p_text(mc["p"]),
+        "XlmrF": pct(results["xlmr_large_s0"]["macro_f1"]), "XlmrWins": str(xl["wins"]), "XlmrLosses": str(xl["losses"]), "XlmrPText": p_text(xl["p"]),
         "XlmrGain": pct(ours["macro_f1"] - results["xlmr_large_s0"]["macro_f1"]),
         "XlmrGainLow": pct(xl["gain_ci95"][0]), "XlmrGainHigh": pct(xl["gain_ci95"][1]),
         "RepeatedRows": f"{stats['repeated_rows']:,}", "ConflictRows": f"{stats['conflicting_rows']:,}",
         "MajorityAgreement": f"{100 * stats['majority_agreement_on_repeated']:.1f}",
     }
 
-    test = load_splits()["test"]
+    splits = load_splits()
+    train, test = splits["train"], splits["test"]
+    short = train["review"].str.len().between(30, 90)
+    examples = []
+    for label in range(len(LABELS)):
+        pool = train.index[short & (train["label"] == label)]
+        examples += [(label, train["review"][i]) for i in np.random.default_rng(1).choice(pool, 2, replace=False)]
+    write("examples.tex", "\n".join(f"{clean(text)} & {LABELS[label]} \\\\" for label, text in examples))
     names = list(final["weights"])
     stack = np.stack([np.load(PROBA / f"{n}_test.npy") for n in names]).astype(float)
     proba = blend(stack, np.array([final["weights"][n] for n in names]))
@@ -119,6 +199,7 @@ def main():
     bins = [(0, 5), (5, 15), (15, 30), (30, 10_000)]
     accuracy = [float((pred == y)[(words >= a) & (words < b)].mean()) for a, b in bins]
     macros |= {"AccShort": pct(accuracy[0]), "AccLong": pct(accuracy[-1])}
+    macros |= leakage_tables() | diversity_figure(final) | llm_tables(test, pred, final)
     write("macros.tex", "\n".join(rf"\newcommand{{\{k}}}{{{v}}}" for k, v in macros.items()))
 
     confident = proba.max(1)
@@ -146,7 +227,7 @@ def main():
     right.set_ylabel("Accuracy, %")
     right.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
-    fig.savefig(GENERATED / "errors.pdf")
+    fig.savefig(GENERATED / "errors.pdf", metadata={"CreationDate": None})
     print(json.dumps(macros, indent=1, ensure_ascii=False))
 
 

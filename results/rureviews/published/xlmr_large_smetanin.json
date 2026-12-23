@@ -1,0 +1,10 @@
+{
+  "model": "sismetanin/xlm_roberta_large-ru-sentiment-rureviews",
+  "label_order": [
+    1,
+    0,
+    2
+  ],
+  "max_len": 256,
+  "macro_f1": 0.8441581814260136
+}
