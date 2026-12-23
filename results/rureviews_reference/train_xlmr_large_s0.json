@@ -1,0 +1,35 @@
+{
+  "model": "FacebookAI/xlm-roberta-large",
+  "name": "xlmr_large_s0",
+  "epochs": 3,
+  "batch": 32,
+  "lr": 1e-05,
+  "layer_decay": 0.95,
+  "weight_decay": 0.01,
+  "smoothing": 0.05,
+  "max_len": 256,
+  "token_budget": 2560,
+  "seed": 0,
+  "checkpointing": false,
+  "max_steps": 0,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.6906219539353166,
+      "val_macro_f1": 0.7883200241749017
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.5713053279338285,
+      "val_macro_f1": 0.7947515880992598
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.5341375868518233,
+      "val_macro_f1": 0.7941184252896472
+    }
+  ],
+  "seconds": 2834.220190525055,
+  "device": "cuda",
+  "parameters": 559893507
+}

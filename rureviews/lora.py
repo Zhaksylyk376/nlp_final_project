@@ -8,7 +8,7 @@ from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 from sklearn.metrics import f1_score
 from transformers import AutoModel, AutoTokenizer, BitsAndBytesConfig, T5EncoderModel, get_cosine_schedule_with_warmup
 
-from .data import OUT, load_splits, save_proba
+from .data import OUT, PROBA, load_splits, save_proba
 from .transformer import length_batches, micro_batches
 
 FAMILIES = {
@@ -61,6 +61,29 @@ def load_backbone(args, family, dtype):
     return get_peft_model(backbone, config), width
 
 
+def compact(value):
+    if isinstance(value, dict):
+        return {k: compact(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [compact(v) for v in value]
+    if torch.is_tensor(value) and value.is_floating_point() and value.ndim:
+        return value.detach().to("cpu", torch.bfloat16)
+    return value
+
+
+def newest_state(name, settings):
+    states = []
+    for path in (OUT / "partial").glob(f"{name}_*.pt"):
+        try:
+            state = torch.load(path, map_location="cpu", weights_only=True)
+        except Exception as error:
+            print(f"cannot read {path.name}: {error}", flush=True)
+            continue
+        if state["settings"] == settings:
+            states.append(state)
+    return max(states, key=lambda s: s["step"], default=None)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", required=True)
@@ -77,7 +100,9 @@ def main():
     parser.add_argument("--token-budget", type=int, default=2560)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--save-every", type=int, default=400)
     args = parser.parse_args()
+    settings = {k: v for k, v in vars(args).items() if k != "save_every"}
 
     torch.manual_seed(args.seed)
     rng = np.random.default_rng(args.seed)
@@ -126,11 +151,40 @@ def main():
             out[batch] = forward(rows, batch).softmax(-1).cpu().numpy()
         return out
 
-    best, history, step, start = -1.0, [], 0, time.time()
-    for epoch in range(1, args.epochs + 1):
+    learned = {n: p for n, p in model.named_parameters() if p.requires_grad}
+    best, history, step, spent, first_epoch, skip, losses = -1.0, [], 0, 0.0, 1, 0, []
+    state = newest_state(args.name, settings)
+    if state:
+        with torch.no_grad():
+            for n, p in learned.items():
+                p.copy_(state["weights"][n])
+        optimiser.load_state_dict(state["optimiser"])
+        schedule.load_state_dict(state["schedule"])
+        scaler.load_state_dict(state["scaler"])
+        rng.bit_generator.state = json.loads(state["rng"])
+        history, step, spent, losses = state["history"], state["step"], state["seconds"], state["losses"]
+        first_epoch, skip = state["epoch"], state["done"]
+        if all((PROBA / f"{args.name}_{p}.npy").exists() for p in ("val", "test")):
+            best = state["best"]
+        print(f"{args.name} continues from step {step}/{total}", flush=True)
+    start = time.time() - spent
+
+    def save_state(epoch, done, rng_state):
+        folder = OUT / "partial"
+        folder.mkdir(parents=True, exist_ok=True)
+        slot = (step // args.save_every) % 2
+        torch.save({"settings": settings, "weights": {n: p.detach().cpu() for n, p in learned.items()}, "optimiser": compact(optimiser.state_dict()),
+                    "schedule": schedule.state_dict(), "scaler": scaler.state_dict(), "rng": rng_state, "history": history, "step": step,
+                    "seconds": time.time() - start, "losses": losses, "epoch": epoch, "done": done, "best": float(best)},
+                   folder / f"{args.name}_{slot}.pt")
+        print(f"{args.name} saved at step {step}", flush=True)
+
+    for epoch in range(first_epoch, args.epochs + 1):
         model.train()
-        losses = []
-        for batch in length_batches(lengths, args.batch, rng):
+        rng_state = json.dumps(rng.bit_generator.state)
+        for done, batch in enumerate(length_batches(lengths, args.batch, rng), 1):
+            if done <= skip:
+                continue
             optimiser.zero_grad(set_to_none=True)
             batch_loss = 0.0
             for part in micro_batches(batch, lengths, args.token_budget):
@@ -149,10 +203,14 @@ def main():
                 print(f"{args.name} step {step}/{total} loss={mean:.4f} {time.time() - start:.0f}s", flush=True)
                 if not np.isfinite(mean):
                     raise RuntimeError("loss is not finite")
+            if step % args.save_every == 0 or done * args.batch >= len(lengths):
+                save_state(epoch, done, rng_state)
+        skip = 0
         val = predict(ids["val"])
         score = f1_score(y_val, val.argmax(1), average="macro")
         history.append({"epoch": epoch, "train_loss": float(np.mean(losses)), "val_macro_f1": float(score)})
         print(history[-1], flush=True)
+        losses = []
         if score > best and not args.limit:
             best = score
             save_proba(args.name, val, predict(ids["test"]))
@@ -162,6 +220,8 @@ def main():
     log = {**vars(args), "history": history, "seconds": time.time() - start, "device": device, **counts}
     if not args.limit:
         (OUT / f"train_{args.name}.json").write_text(json.dumps(log, indent=2))
+        for path in (OUT / "partial").glob(f"{args.name}_*.pt"):
+            path.unlink()
     print(json.dumps(log))
 
 

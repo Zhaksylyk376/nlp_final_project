@@ -34,13 +34,12 @@ FULL = ["rureviews.transformer", "--epochs", "3", "--batch", "32", "--max-len", 
 RUNS = [
     ("ruroberta_large_s0", [*FULL, "--model", "ai-forever/ruRoberta-large", "--lr", "1e-5"]),
     ("xlmr_large_s0", [*FULL, "--model", "FacebookAI/xlm-roberta-large", "--lr", "1e-5"]),
-    ("qwen3_4b_lora", ["rureviews.lora", "--model", "Qwen/Qwen3-4B", "--family", "decoder", "--four-bit"]),
-    ("frida_lora", ["rureviews.lora", "--model", "ai-forever/FRIDA", "--family", "frida"]),
     ("rubert_large_s0", [*FULL, "--model", "ai-forever/ruBert-large", "--lr", "1e-5"]),
     ("rumodernbert_base_s0", [*FULL, "--model", "deepvk/RuModernBERT-base", "--lr", "3e-5"]),
     ("xlmr_large_s1", [*FULL, "--model", "FacebookAI/xlm-roberta-large", "--lr", "1e-5", "--seed", "1"]),
     ("ruroberta_large_s1", [*FULL, "--model", "ai-forever/ruRoberta-large", "--lr", "1e-5", "--seed", "1"]),
     ("rubert_tiny2", ["rureviews.transformer", "--model", "cointegrated/rubert-tiny2", "--batch", "64", "--lr", "1e-4", "--max-len", "128"]),
+    ("frida_lora", ["rureviews.lora", "--model", "ai-forever/FRIDA", "--family", "frida"]),
 ]
 
 

@@ -22,7 +22,7 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-We study three-class sentiment classification on RuReviews, a public corpus of 90,000 Russian reviews of women's clothes. We fine-tune pretrained encoders, train two TF--IDF models, and combine their class probabilities with weights fitted on a validation set. Texts that occur more than once are kept within one part of the split, so no test text is seen in training. The blend reaches a macro $F_1$ of \BlendF\% on our test set; the best published score, 78.81\%, was measured on another test sample. We recover the unpublished split behind that score and show that the published model was trained on \SeenShare\% of our test reviews. On the \Unseen{} reviews that neither system was trained on, the two are statistically tied (\BlendUnseen\% against \CkptUnseen\%). A prompted 4-billion-parameter language model reaches only \LlmFew\% on a sample of the test set. Project code: \url{https://github.com/Zhaksylyk376/nlp_final_project}.
+We study three-class sentiment classification on RuReviews, a public corpus of 90,000 Russian reviews of women's clothes. We fine-tune pretrained encoders, train two TF--IDF models, and combine their class probabilities with weights fitted on a validation set. Texts that occur more than once are kept within one part of the split, so no test text is seen in training. The blend reaches a macro $F_1$ of \BlendF\% on our test set; the best published score, 78.81\%, was measured on another test sample. We recover the unpublished split behind that score and show that the published model was trained on \SeenShare\% of our test reviews. On the \Unseen{} reviews that neither system was trained on, the two are statistically tied (\BlendUnseen\% against \CkptUnseen\%). We then train our models on the recovered split itself. On its test part the blend scores \RefBlend\% and the published model \CkptRecovered\% (McNemar test, $p \RefP$). A prompted 4-billion-parameter language model reaches only \LlmFew\% on a sample of the test set. Project code: \url{https://github.com/Zhaksylyk376/nlp_final_project}.
 \end{abstract}
 
 \section{Introduction}
@@ -35,7 +35,7 @@ Our work differs from earlier studies on this corpus in four ways:
     \item We combine lexical models and pretrained encoders, while earlier work on RuReviews reports single models.
     \item We group repeated texts before splitting the data. The corpus has \RepeatedRows{} rows whose text occurs more than once, and a plain random split puts copies of one text in both training and test data.
     \item We choose all hyper-parameters and blend weights on validation data and report confidence intervals on the test set.
-    \item We run the best published model on our own test set and compare the systems review by review, after removing the reviews it was trained on.
+    \item We run the best published model ourselves and compare the systems review by review, first on the reviews that neither system was trained on and then on the split that the published model was trained with.
 \end{itemize}
 
 \subsection{Team}
@@ -115,7 +115,7 @@ This objective is smooth, unlike $F_1$, so it can be optimised by gradient metho
 
 \section{Dataset}
 \label{sec:data}
-We use RuReviews \cite{smetanin2019cnn}, which is available online\footnote{\url{https://github.com/sismetanin/rureviews}}. It consists of reviews from the ``Women's Clothes and Accessories'' category of a major Russian online store. The authors turned five-star ratings into three classes: one and two stars are negative, three stars are neutral, and four and five stars are positive. They then sampled 30,000 reviews per class.
+We use RuReviews \cite{smetanin2019cnn}, which can be downloaded from its repository\footnote{\url{https://github.com/sismetanin/rureviews}}. The repository is under the Apache 2.0 license, which allows research use. It consists of reviews from the ``Women's Clothes and Accessories'' category of a major Russian online store. The authors turned five-star ratings into three classes: one and two stars are negative, three stars are neutral, and four and five stars are positive. They then sampled 30,000 reviews per class.
 
 \textbf{Task.} Given the text of a review, predict one of the three classes.
 
@@ -187,7 +187,7 @@ The two TF--IDF models with logistic regression serve as simple baselines. The i
 \textbf{Choice of the reference model.} We compare with XLM-RoBERTa-large for three reasons. First, its 78.81\% \cite{smetanin2021card} is the highest macro $F_1$ on three-class RuReviews that we found in papers and model cards as of December 2026, and it was selected among 12 models. Second, the newer results on this corpus that we found do not replace it: ruMTEB \cite{snegirev2025rumteb} measures frozen embeddings by accuracy. Third, a reference from 2021 may be outdated, so we also fine-tuned newer encoders on our split: ruBERT-large and ruRoBERTa-large \cite{zmitrovich2024family} and RuModernBERT-base \cite{deepvk2025rumodernbert}. None of them scored above our XLM-RoBERTa-large on the test set (Table~\ref{tab:results}), so it is still a strong reference.
 
 \section{Results}
-Table~\ref{tab:results} compares our models with published results. The blend reaches a macro $F_1$ of \BlendF\% (95\% interval \BlendLow--\BlendHigh). The best published score is 78.81\%. The two numbers come from different test samples, so their difference alone does not show which system is better. We therefore make two direct comparisons.
+Table~\ref{tab:results} compares our models with published results. The blend reaches a macro $F_1$ of \BlendF\% (95\% interval \BlendLow--\BlendHigh). The best published score is 78.81\%. The two numbers come from different test samples, so their difference alone does not show which system is better. We therefore compare the systems directly: with our own XLM-RoBERTa-large below, and with the published model in Sections~\ref{sec:leakage} and~\ref{sec:reference}.
 
 The best single model on validation data is \BestSingle{}, with \BestSingleF\% on the test set. The blend is right where this model is wrong on \Wins{} test reviews, and the opposite happens on \Losses{} (McNemar test, $p \PText$).
 
@@ -231,7 +231,45 @@ Our test reviews & Reviews & Published model & Our blend \\
 \label{tab:leakage}
 \end{table}
 
-Table~\ref{tab:leakage} splits our test set accordingly. The published model was trained on \SeenShare\% of it and scores \CkptSeen\% there. On the other \Unseen{} reviews, which neither system was trained on, it scores \CkptUnseen\% and our blend \BlendUnseen\%. The difference of \UnseenGain{} points has a 95\% interval of $\UnseenLow$ to $\UnseenHigh$ (McNemar test, $p \UnseenP$). On equal terms the two systems are tied, and we do not claim that the blend is better.
+Table~\ref{tab:leakage} splits our test set accordingly. The published model was trained on \SeenShare\% of it and scores \CkptSeen\% there. On the other \Unseen{} reviews, which neither system was trained on, it scores \CkptUnseen\% and our blend \BlendUnseen\%. The difference of \UnseenGain{} points has a 95\% interval of $\UnseenLow$ to $\UnseenHigh$ (McNemar test, $p \UnseenP$). On these reviews the two systems are tied. The sample is small, so we also compare them on the larger test part of the recovered split.
+
+\subsection{Training on the recovered split}
+\label{sec:reference}
+The most direct comparison gives both systems the same data. We trained our models again on the 63,000 training reviews of the recovered split, fitted the blend weights on its validation part and scored both systems on its 13,500 test reviews. The settings are those of Table~\ref{tab:runs}. The members differ slightly from the first blend: there is a second run of XLM-RoBERTa-large in place of the second run of ruRoBERTa-large, and no rubert-tiny2.
+
+\begin{table}[!tbh]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|l|c|ccc|cc|}
+\hline
+System & Weight & Neg. & Neut. & Pos. & Macro $F_1$ & 95\% interval \\
+\hline
+\tableinput{generated/reference.tex}
+\hline
+\end{tabular}
+\caption{Results on the test part of the recovered split: $F_1$ by class and macro $F_1$, \%. The run marked with * was interrupted in its third epoch, and its best saved epoch is used.}
+\label{tab:reference}
+\end{table}
+
+Table~\ref{tab:reference} shows that the blend reaches \RefBlend\%, against \CkptRecovered\% for the published model. The gain is \RefGain{} points with a 95\% paired bootstrap interval of \RefLow{} to \RefHigh{}. The blend alone is right on \RefWins{} reviews and the published model alone on \RefLosses{} (McNemar test, $p \RefP$). The largest difference is in the neutral class, \RefNeutralOurs\% against \RefNeutralTheirs\%. RuModernBERT-base scores \RefModern\% alone, and removing it lowers the blend to \RefWithoutModern\%.
+
+\begin{table}[!tbh]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{|p{0.34\linewidth}|ccccc|}
+\hline
+Comparison & Reviews & Published & Blend & Interval of the gain & $p$ \\
+\hline
+\tableinput{generated/reference_checks.tex}
+\hline
+\end{tabular}
+\caption{Checks of the comparison with the published model on the recovered split: macro $F_1$, \%, 95\% interval of the gain in points and McNemar $p$-value.}
+\label{tab:checks}
+\end{table}
+
+Table~\ref{tab:checks} gives two checks. The recovered split is random, so some test texts also occur in the data used for training. Without them the gain is slightly larger. One run, XLM-RoBERTa-large with seed 1, was interrupted by the end of a GPU session. Its predictions come from the best epoch saved before that, chosen on validation data as for every other run. Without this run the blend scores \RefFinished\%. The interval of the gain stays above zero (\RefFinishedLow{} to \RefFinishedHigh), but the McNemar test gives $p \RefFinishedP$. We also looked at this comparison once before all runs were ready, when a blend of four models scored 79.72\% ($p = 0.19$). The blend uses every run that produced predictions, and none was added or removed because of a test score. More runs were planned, but the free GPU time did not allow them. We conclude that the blend is better than the published model on this split, by a small margin that depends on combining several models.
 
 \subsection{Prompted large language model}
 \label{sec:llm}
@@ -323,7 +361,7 @@ Review & True & Predicted & Probability \\
 \end{table}
 
 \section{Conclusion}
-We built a sentiment classifier for Russian product reviews that blends TF--IDF models with fine-tuned encoders. It reaches a macro $F_1$ of \BlendF\% on RuReviews, \XlmrGain{} points above our own fine-tuned XLM-RoBERTa-large on the same split. We recovered the split of the best published model and found that \SeenShare\% of our test reviews were in its training data. On the reviews that neither system was trained on, the two are tied, so a higher number on a different test sample would have been misleading. A small prompted LLM was well behind all trained models, mainly on the neutral class. We also showed that the corpus contains repeated texts with conflicting labels, and we proposed a split that keeps copies of one text together. The code, the split and the predicted probabilities of every model are published, so all the tables can be reproduced.
+We built a sentiment classifier for Russian product reviews that blends TF--IDF models with fine-tuned encoders. It reaches a macro $F_1$ of \BlendF\% on RuReviews, \XlmrGain{} points above our own fine-tuned XLM-RoBERTa-large on the same split. We recovered the split of the best published model and found that \SeenShare\% of our test reviews were in its training data. On the \Unseen{} reviews that neither system was trained on, the two are tied. When our models are trained on the recovered split, the blend scores \RefBlend\% on its 13,500 test reviews and the published model \CkptRecovered\%. The gain of \RefGain{} points is small but statistically significant ($p \RefP$), although it becomes borderline without the interrupted run ($p \RefFinishedP$). It takes seven models to obtain it, against one in the published system. A small prompted LLM was well behind all trained models, mainly on the neutral class. We also showed that the corpus contains repeated texts with conflicting labels, and we proposed a split that keeps copies of one text together. The code, the split and the predicted probabilities of every model are published, so all the tables can be reproduced.
 
 \bibliographystyle{apalike}
 \bibliography{references}

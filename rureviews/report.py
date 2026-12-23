@@ -20,7 +20,6 @@ TITLES = {
     "xlmr_large_s0": "XLM-RoBERTa-large",
     "rubert_large_s0": "ruBERT-large",
     "rumodernbert_base_s0": "RuModernBERT-base",
-    "qwen3_4b_lora": "Qwen3-4B, LoRA",
     "frida_lora": "FRIDA, LoRA",
     "xlmr_large_s1": "XLM-RoBERTa-large, seed 1",
     "blend": "Our blend",
@@ -63,6 +62,39 @@ def leakage_tables():
         "CkptSeen": pct(leak["seen"]["published"]), "CkptUnseen": pct(u["published"]), "BlendUnseen": pct(u["blend"]),
         "Unseen": f"{u['reviews']:,}", "UnseenGain": pct(u["blend"] - u["published"]), "UnseenP": p_text(u["p"]),
         "UnseenLow": pct(u["gain_ci95"][0]), "UnseenHigh": pct(u["gain_ci95"][1]),
+    }
+
+
+def reference_tables():
+    folder = ROOT / "results" / "rureviews_reference"
+    final, checks = (json.loads((folder / f"{n}.json").read_text()) for n in ("final", "comparison"))
+    results, everything = final["results"], checks["all"]
+    names = {"published_checkpoint": "Published XLM-R-large"}
+    order = sorted((n for n in results if n not in ("blend", "published_checkpoint")), key=lambda n: results[n]["macro_f1"])
+    rows = []
+    for n in [*order, "published_checkpoint", "blend"]:
+        r = results[n]
+        label = names.get(n, title(n)) + ("*" if n in checks["unfinished"] else "")
+        weight = f"{final['weights'][n]:.2f}" if n in final["weights"] else "--"
+        cells = [label, weight, *[pct(v) for v in r["class_f1"]], pct(r["macro_f1"]), f"{100 * r['ci95'][0]:.1f}--{100 * r['ci95'][1]:.1f}"]
+        if n == "published_checkpoint":
+            rows.append(r"\hline")
+        if n == "blend":
+            cells = [rf"\textbf{{{c}}}" for c in cells]
+        rows.append(" & ".join(cells) + r" \\")
+    write("reference.tex", "\n".join(rows))
+    labels = {"all": "All test reviews", "no_copies": "Without texts that also occur in training or validation data", "finished_only": "Blend without the interrupted run"}
+    write("reference_checks.tex", "\n".join(
+        f"{label} & {checks[k]['reviews']:,} & {pct(checks[k]['published'])} & {pct(checks[k]['blend'])} & "
+        f"{pct(checks[k]['gain_ci95'][0])} to {pct(checks[k]['gain_ci95'][1])} & {checks[k]['p']:.3f} \\\\" for k, label in labels.items()))
+    return {
+        "RefBlend": pct(everything["blend"]), "RefGain": pct(everything["blend"] - everything["published"]), "RefP": p_text(everything["p"]),
+        "RefLow": pct(everything["gain_ci95"][0]), "RefHigh": pct(everything["gain_ci95"][1]),
+        "RefWins": str(everything["wins"]), "RefLosses": str(everything["losses"]),
+        "RefFinished": pct(checks["finished_only"]["blend"]), "RefFinishedP": p_text(checks["finished_only"]["p"]),
+        "RefFinishedLow": pct(checks["finished_only"]["gain_ci95"][0]), "RefFinishedHigh": pct(checks["finished_only"]["gain_ci95"][1]),
+        "RefModern": pct(results["rumodernbert_base_s0"]["macro_f1"]), "RefWithoutModern": pct(final["ablation"]["without rumodernbert_base_s0"]),
+        "RefNeutralOurs": pct(checks["class_f1"]["blend"]["neutral"]), "RefNeutralTheirs": pct(checks["class_f1"]["published"]["neutral"]),
     }
 
 
@@ -199,7 +231,7 @@ def main():
     bins = [(0, 5), (5, 15), (15, 30), (30, 10_000)]
     accuracy = [float((pred == y)[(words >= a) & (words < b)].mean()) for a, b in bins]
     macros |= {"AccShort": pct(accuracy[0]), "AccLong": pct(accuracy[-1])}
-    macros |= leakage_tables() | diversity_figure(final) | llm_tables(test, pred, final)
+    macros |= leakage_tables() | reference_tables() | diversity_figure(final) | llm_tables(test, pred, final)
     write("macros.tex", "\n".join(rf"\newcommand{{\{k}}}{{{v}}}" for k, v in macros.items()))
 
     confident = proba.max(1)
